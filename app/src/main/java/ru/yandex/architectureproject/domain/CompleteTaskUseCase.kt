@@ -1,5 +1,6 @@
 package ru.yandex.architectureproject.domain
 
+import kotlinx.coroutines.delay
 import ru.yandex.architectureproject.data.repository.TaskRepository
 
 class CompleteTaskUseCase(
@@ -7,6 +8,11 @@ class CompleteTaskUseCase(
 ) {
     suspend operator fun invoke(taskId: Int) {
         repository.completeTask(taskId)
-        // TODO: Здесь будет автоудаление задачи
+        delay(DELETE_TASK_DELAY_IN_MILLIS)
+        repository.deleteTask(taskId)
+    }
+
+    private companion object {
+        const val DELETE_TASK_DELAY_IN_MILLIS = 10_000L
     }
 }
