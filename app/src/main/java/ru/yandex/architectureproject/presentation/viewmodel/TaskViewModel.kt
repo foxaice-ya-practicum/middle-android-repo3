@@ -3,6 +3,7 @@ package ru.yandex.architectureproject.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,10 @@ import ru.yandex.architectureproject.domain.DeleteTaskUseCase
 import ru.yandex.architectureproject.domain.GetAllTasksUseCase
 import ru.yandex.architectureproject.domain.IncompleteTaskUseCase
 import ru.yandex.architectureproject.presentation.state.TaskAction
+import ru.yandex.architectureproject.presentation.state.TaskAction.AddTask
+import ru.yandex.architectureproject.presentation.state.TaskAction.DeleteTask
+import ru.yandex.architectureproject.presentation.state.TaskAction.LoadTasks
+import ru.yandex.architectureproject.presentation.state.TaskAction.UpdateTaskStatus
 import ru.yandex.architectureproject.presentation.state.TaskState
 
 class TaskViewModel(
@@ -29,13 +34,32 @@ class TaskViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow<TaskState>(TaskState.Loading)
     val state: StateFlow<TaskState> = _state.asStateFlow()
+    private val taskForDeletionJobMap: MutableMap<Int, Job?> = mutableMapOf()
 
     init {
-        reduce(TaskAction.LoadTasks)
+        reduce(LoadTasks)
     }
 
     fun reduce(action: TaskAction) {
-        // TODO: Здесь должна быть обработка действий
+        viewModelScope.launch {
+            when (action) {
+                LoadTasks -> loadTasks()
+                is AddTask -> addTaskUseCase.invoke(action.task)
+                is UpdateTaskStatus -> handleUpdateTaskStatusAction(action)
+                is DeleteTask -> deleteTaskUseCase.invoke(action.taskId)
+            }
+        }
+    }
+
+    private suspend fun handleUpdateTaskStatusAction(action: UpdateTaskStatus) {
+        val taskId = action.taskId
+        if (action.isDone) {
+            val job = viewModelScope.launch { completeTaskUseCase(taskId) }
+            taskForDeletionJobMap[taskId] = job
+        } else {
+            taskForDeletionJobMap.remove(taskId)?.cancel()
+            incompleteTaskUseCase(taskId)
+        }
     }
 
     private suspend fun loadTasks() {
